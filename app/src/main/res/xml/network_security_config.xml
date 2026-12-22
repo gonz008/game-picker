@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  People point the app at their own servers (RomM on a Tailscale IP, a NAS on the LAN),
+  which are often plain http, so cleartext is allowed. The app never sends anything to
+  a server the user didn't enter.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

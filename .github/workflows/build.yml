@@ -1,0 +1,65 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "examples/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Picker logic checks
+        run: node tests/picker.test.js
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Decode signing key
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+
+      # Only the key file itself is secret (KEYSTORE_BASE64). Its password just unlocks
+      # the file, so a default lives here; optional secrets override it.
+      - name: Build APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'gamepicker' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'gamepicker' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'gamepicker' }}
+        run: |
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "GamePicker-$VERSION_NAME.apk"
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: GamePicker-${{ env.VERSION_NAME }}
+          path: GamePicker-*.apk
+
+      # Releases only with the owner's key, so every update has the same signature
+      # and Obtainium can install it over the last one.
+      - name: Publish release
+        if: env.KEYSTORE_BASE64 != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION_NAME }}
+          name: Game Picker ${{ env.VERSION_NAME }}
+          files: GamePicker-*.apk
