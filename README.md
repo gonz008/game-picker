@@ -50,7 +50,7 @@ Install with [Obtainium](https://github.com/ImranR98/Obtainium): **Add App** →
 
 Controls: the **D-pad** moves, **A** selects, **B** goes back.
 
-On the results screen, **Find it in Cocoon** opens the [Cocoon](https://github.com/inssekt/CocoonFE) front-end, if it's installed, so you can launch the game there.
+On the results screen, **Find it in Cocoon** opens the [Cocoon](https://github.com/inssekt/CocoonFE) front-end, if it's installed, and tells you which system the game is under. Game Picker doesn't start games itself. Cocoon only tracks games it launched itself, so launching from Cocoon keeps its Home-button "back to game", playtime and close-and-launch working.
 
 ## Privacy
 
@@ -61,7 +61,7 @@ Your library stays on your device: browser storage for the phone version, app st
 1. ✅ Picker, list import and export, example library, phone version, Android app
 2. Library scan: find your games from ROM folders, Cocoon or RomM, and list the ones that need tags
 3. Automatic tagging from RomM's metadata, and AI tagging with your own API key
-4. Launching games from the app
+4. For games that aren't on the device yet, a way to get them (for example from RomM through Argosy)
 
 ## Build it yourself
 

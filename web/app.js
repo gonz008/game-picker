@@ -293,10 +293,12 @@
       : "Lines up with what you asked for: " + h + ".";
   }
   function playButtons(g) {
-    let out = "";
+    let out = "", hint = "";
     if (Android) {
       if (safe(function () { return Android.isInstalled(COCOON_PKG); })) {
         out += '<button class="btn" data-act="openCocoon">Find it in Cocoon</button>';
+        // Cocoon can't be told which game to show, so say where it is.
+        hint = "Opens Cocoon. It's under " + g.system + ". Launching from Cocoon keeps its Home button and playtime working.";
       }
     } else {
       const base = (state.settings.rommUrl || "").trim().replace(/\/+$/, "");
@@ -308,7 +310,7 @@
         out += '<a class="btn ghost" href="' + esc(base + "/") + '" target="_blank" rel="noopener">Open RomM</a>';
       }
     }
-    return out ? '<div class="bar">' + out + "</div>" : "";
+    return out ? '<div class="bar">' + out + "</div>" + (hint ? '<p class="hint" style="margin:8px 0 0">' + esc(hint) + "</p>" : "") : "";
   }
 
   // ----- library -----
@@ -496,7 +498,8 @@
   function focusFirst() {
     const f = focusables();
     const target = view.querySelector(".pick .btn, [data-act=startFav], .btn") || f[0];
-    if (target && document.body.classList.contains("kbd")) target.focus({ preventScroll: false });
+    // In the app, always select the main button so A works even after a screen tap.
+    if (target && (Android || document.body.classList.contains("kbd"))) target.focus({ preventScroll: true });
   }
   function refocus(el) {
     if (!document.body.classList.contains("kbd")) return;
