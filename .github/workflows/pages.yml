@@ -15,12 +15,10 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+# Needs Pages switched on once: repo Settings → Pages → Source: GitHub Actions.
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Logic checks
@@ -30,8 +28,17 @@ jobs:
           mkdir _site
           cp -r web/. _site/
           cp -r examples _site/examples
+      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
