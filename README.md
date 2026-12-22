@@ -50,15 +50,27 @@ Install with [Obtainium](https://github.com/ImranR98/Obtainium): **Add App** →
 
 Controls: the **D-pad** moves, **A** selects, **B** goes back.
 
-On the results screen, **Find it in Cocoon** opens the [Cocoon](https://github.com/inssekt/CocoonFE) front-end, if it's installed, and tells you which system the game is under. Game Picker doesn't start games itself. Cocoon only tracks games it launched itself, so launching from Cocoon keeps its Home-button "back to game", playtime and close-and-launch working.
+### Playing the pick
+
+**Settings → When you press Play** has two choices:
+
+- **Find it in Cocoon** (the default). Opens the [Cocoon](https://github.com/inssekt/CocoonFE) front-end and tells you which system the game is under. You launch it there. Cocoon only tracks games it launched itself, so this keeps its Home-button "back to game", playtime and close-and-launch working.
+- **Launch immediately.** **Play now** starts the game straight away. Game Picker finds the ROM in your ROM folders (`Rom Saves`, `ROMs`, `Games`… with system folders such as `snes` or `gba` inside, on internal storage or an SD card). It starts the emulator with the same command Cocoon uses, taken from [Cocoon's public emulator list](https://github.com/inssekt/CocoonFE). This needs **All files access**, which the app asks for.
+  - **Which emulator:** the same rule as Cocoon's default, which is the first emulator in Cocoon's list that's installed. If you changed a system's player in Cocoon, choose the same one under **Emulator for each system**.
+  - **Already playing:** if the emulator is still running another game, Game Picker asks before closing it. That step needs root. If it's the same game, Play now just brings it back.
+  - **Cocoon doesn't see these launches.** They don't count towards its playtime, and its back-to-game won't return to them.
+  - **Known limits:**
+    - Games are matched by title, so arcade and Neo Geo ROMs named by romset (`mslug3.zip`) aren't found. Use Find it in Cocoon for those.
+    - PlayStation games stored as `.cue` + several `.bin` files may not start, because the emulator only gets the `.cue`. Single-file `.chd` or `.pbp` games work.
+    - RetroArch cores can't be checked from another app, so make sure the core is installed (RetroArch → Load Core). A missing core makes RetroArch hang.
 
 ## Privacy
 
-Your library stays on your device: browser storage for the phone version, app storage for the Android app. Nothing is uploaded. The only network request is downloading the example list when you ask for it.
+Your library stays on your device: browser storage for the phone version, app storage for the Android app. Nothing is uploaded. The app only downloads two public files: the example list, when you ask for it, and Cocoon's emulator list, when you use Launch immediately (refreshed weekly).
 
 ## Roadmap
 
-1. ✅ Picker, list import and export, example library, phone version, Android app
+1. ✅ Picker, list import and export, example library, phone version, Android app, Find it in Cocoon or Launch immediately
 2. Library scan: find your games from ROM folders, Cocoon or RomM, and list the ones that need tags
 3. Automatic tagging from RomM's metadata, and AI tagging with your own API key
 4. For games that aren't on the device yet, a way to get them (for example from RomM through Argosy)
@@ -73,7 +85,7 @@ keytool -genkeypair -storetype PKCS12 -keystore gamepicker.p12 -alias gamepicker
 base64 -w0 gamepicker.p12   # paste the output into the KEYSTORE_BASE64 secret
 ```
 
-The page logic lives in `web/picker.js` and has no dependencies. Run its checks with `node tests/picker.test.js`. The Android app (`app/`) shows the same `web/` pages in a full-screen WebView.
+The page logic lives in `web/picker.js` and has no dependencies. Run its checks with `node tests/picker.test.js`. The launch logic (system names, ROM matching, Cocoon's emulator choice, parsing its launch commands) is plain Java in `LaunchLogic.java`, checked by `LaunchLogicTest`. The Android app (`app/`) shows the same `web/` pages in a full-screen WebView.
 
 ## Licence
 

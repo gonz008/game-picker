@@ -23,7 +23,9 @@
 
   const state = {
     games: load(LIB_KEY, []),
-    settings: load(SET_KEY, { rommUrl: "" }),
+    settings: Object.assign({ rommUrl: "", playMode: "cocoon" }, load(SET_KEY, {})),
+    describeCache: {},  // game id -> what "Launch immediately" would do
+    confirm: null,      // {gameId, app} while asking to close a running game
     stack: [],          // back stack of view names
     view: "home",
     // favourites flow
@@ -80,6 +82,11 @@
     return true;
   }
   window.gpBack = back; // the Android app calls this on its Back button
+  // The Android app calls this when it comes back to the front (e.g. from the permission screen).
+  window.gpResume = function () {
+    state.describeCache = {};
+    if (state.view === "settings" || state.view === "result") render();
+  };
 
   function render() {
     header();
@@ -292,11 +299,41 @@
     return state.context === "fav" ? "Shares what you liked in your three games: " + h + "."
       : "Lines up with what you asked for: " + h + ".";
   }
+  function describe(g) {
+    if (!state.describeCache[g.id]) {
+      const raw = safe(function () { return Android.describeGame(g.name, g.system); });
+      state.describeCache[g.id] = raw ? JSON.parse(raw) : { status: "error", message: "The app didn't answer." };
+    }
+    return state.describeCache[g.id];
+  }
   function playButtons(g) {
     let out = "", hint = "";
     if (Android) {
-      if (safe(function () { return Android.isInstalled(COCOON_PKG); })) {
-        out += '<button class="btn" data-act="openCocoon">Find it in Cocoon</button>';
+      const hasCocoon = !!safe(function () { return Android.isInstalled(COCOON_PKG); });
+      const cocoonBtn = function (primary) {
+        return hasCocoon ? '<button class="btn' + (primary ? "" : " ghost") + '" data-act="openCocoon">Find it in Cocoon</button>' : "";
+      };
+      if (state.settings.playMode === "launch" && Android.describeGame) {
+        if (state.confirm && state.confirm.gameId === g.id) {
+          return '<div class="notice warn" style="margin-top:12px">' + esc(state.confirm.app) +
+            " is still running another game. Close it and start " + esc(g.name) + "? Anything unsaved in that game is lost.</div>" +
+            '<div class="bar"><button class="btn" data-act="playNow" data-force="1">Close it and play</button>' +
+            '<button class="btn ghost" data-act="cancelConfirm">Cancel</button></div>';
+        }
+        const d = describe(g);
+        if (d.status === "ready") {
+          out += '<button class="btn" data-act="playNow">Play now</button>' + cocoonBtn(false);
+          hint = "Plays " + d.rom + " with " + d.player + ".";
+        } else if (d.status === "needsAccess") {
+          out += '<button class="btn" data-act="allowFiles">Allow file access</button>' + cocoonBtn(false);
+          hint = "To launch games directly, Game Picker needs All files access to find them in your ROM folders.";
+        } else {
+          out += cocoonBtn(true);
+          hint = d.status === "notFound" ? "Couldn't find " + g.name + " in your ROM folders, so it can't launch it directly."
+            : (d.message || "Can't launch this game directly.");
+        }
+      } else if (hasCocoon) {
+        out += cocoonBtn(true);
         // Cocoon can't be told which game to show, so say where it is.
         hint = "Opens Cocoon. It's under " + g.system + ". Launching from Cocoon keeps its Home button and playtime working.";
       }
@@ -353,8 +390,60 @@
   };
 
   // ----- settings -----
+  function playSettingsHtml() {
+    if (!Android || !Android.describeGame) return "";
+    const mode = state.settings.playMode;
+    let html = '<div class="card"><p class="sec-t" style="font-size:17px">When you press Play</p><div class="opts">' +
+      '<button class="opt' + (mode === "cocoon" ? " on" : "") + '" data-act="setMode" data-mode="cocoon">Find it in Cocoon' +
+      "<small>You launch it in Cocoon. Its Home button, playtime and close-and-launch keep working.</small></button>" +
+      '<button class="opt' + (mode === "launch" ? " on" : "") + '" data-act="setMode" data-mode="launch">Launch immediately' +
+      "<small>Starts the game straight away, with the emulator Cocoon would use. Cocoon won't track it.</small></button></div>";
+    if (mode !== "launch") return html + "</div>";
+    const access = !!safe(function () { return Android.hasFilesAccess(); });
+    if (!access) {
+      return html + '<p class="notice warn" style="margin-top:14px">Launching needs <b>All files access</b>, so Game Picker can find games in your ROM folders.</p>' +
+        '<div class="bar"><button class="btn" data-act="allowFiles">Allow file access</button></div></div>';
+    }
+    const f = JSON.parse(safe(function () { return Android.romFolders(false); }) || "{}");
+    html += '<p class="small" style="margin:16px 0 4px"><b>ROM folders found</b> (' + (f.roms || 0) + " games)</p>" +
+      ((f.folders || []).length ? '<ul class="small" style="margin:0 0 4px;padding-left:20px">' + f.folders.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") + "</ul>"
+        : '<p class="notice warn">No ROM folders found. Game Picker looks for folders like Rom Saves, ROMs or Games with system folders (snes, gba…) inside.</p>') +
+      '<div class="bar" style="margin-top:6px"><button class="btn ghost" data-act="rescan">Look again</button></div>';
+    // Emulator per system, defaulting to Cocoon's choice.
+    const systems = Array.from(new Set(state.games.map(function (g) { return g.system; }))).sort();
+    const rows = [];
+    systems.forEach(function (s) {
+      const raw = safe(function () { return Android.playersFor(s); });
+      if (!raw) return;
+      const o = JSON.parse(raw);
+      if (o.error) { rows.push('<p class="notice warn">' + esc(o.error) + "</p>"); return; }
+      if (rows.some(function (r) { return r.indexOf('data-platform="' + o.platform + '"') >= 0; })) return;
+      const def = o.players.find(function (p) { return p.id === o.default; });
+      rows.push('<label class="small" style="display:block;margin-top:10px">' + esc(o.platformName) + "<br>" +
+        '<select data-platform="' + esc(o.platform) + '" class="player">' +
+        '<option value="">Same as Cocoon' + (def ? " (" + esc(def.name) + ")" : "") + "</option>" +
+        o.players.map(function (p) {
+          return '<option value="' + esc(p.id) + '"' + (o.chosen === p.id ? " selected" : "") + ">" + esc(p.name) + "</option>";
+        }).join("") + "</select></label>");
+    });
+    if (rows.length) {
+      html += '<p class="small" style="margin:18px 0 0"><b>Emulator for each system</b></p>' +
+        '<p class="hint" style="margin:2px 0 0">"Same as Cocoon" uses Cocoon\'s default. If you changed a system\'s player in Cocoon, pick the same one here. ' +
+        "RetroArch cores can't be checked from here, so make sure the core is installed (RetroArch → Load Core).</p>" + rows.join("");
+    }
+    return html + "</div>";
+  }
+  AFTER.settings = function () {
+    Array.prototype.forEach.call(view.querySelectorAll("select.player"), function (sel) {
+      sel.addEventListener("change", function () {
+        safe(function () { Android.setPlayer(sel.dataset.platform, sel.value); });
+        state.describeCache = {};
+      });
+    });
+  };
+
   VIEWS.settings = function () {
-    return '<div class="card"><p class="sec-t">Settings</p>' +
+    return playSettingsHtml() + '<div class="card"><p class="sec-t">Settings</p>' +
       (Android ? "" : '<p class="small" style="margin-bottom:6px"><b>RomM address</b> (optional). With it, games that have a romm_id get a Play button that opens RomM\'s in-browser player.</p>' +
         '<input type="url" id="romm" placeholder="https://romm.your-tailnet.ts.net" value="' + esc(state.settings.rommUrl) + '">' +
         '<div class="bar"><button class="btn" data-act="saveSettings">Save</button></div>') +
@@ -441,6 +530,31 @@
       if (i >= 0) state.idx = i;
       render(); window.scrollTo(0, 0); focusFirst();
     },
+    setMode: function (el) {
+      state.settings.playMode = el.dataset.mode;
+      save(SET_KEY, state.settings);
+      state.describeCache = {};
+      render(); refocus(el);
+    },
+    allowFiles: function () { safe(function () { Android.requestFilesAccess(); }); },
+    rescan: function (el) {
+      safe(function () { Android.romFolders(true); });
+      state.describeCache = {};
+      render(); refocus(el);
+    },
+    playNow: function (el) {
+      const list = rankedFiltered();
+      const g = list[state.idx] && list[state.idx].game;
+      if (!g) return;
+      const force = el.dataset.force === "1";
+      state.confirm = null;
+      const r = JSON.parse(safe(function () { return Android.launchGame(g.name, g.system, force); }) || '{"status":"error"}');
+      if (r.status === "confirmSwitch") state.confirm = { gameId: g.id, app: r.app };
+      else if (r.status === "launched" || r.status === "resumed") state.describeCache = {};
+      else flash(r.message || (r.status === "notFound" ? "Couldn't find " + g.name + " in your ROM folders." : "Couldn't launch " + g.name + "."), "warn");
+      render(); focusFirst();
+    },
+    cancelConfirm: function () { state.confirm = null; render(); focusFirst(); },
     openCocoon: function () {
       if (!safe(function () { return Android.openApp(COCOON_PKG); })) { flash("Couldn't open Cocoon.", "warn"); render(); }
     },
@@ -492,7 +606,7 @@
   // D-pad arrives as arrow keys. The Android app maps A to Enter and B to Back.
   function focusables() {
     return Array.prototype.filter.call(
-      view.querySelectorAll("button:not([disabled]), a[href], input:not([type=hidden]):not([hidden]), textarea"),
+      view.querySelectorAll("button:not([disabled]), a[href], input:not([type=hidden]):not([hidden]), textarea, select"),
       function (el) { return el.offsetParent !== null; });
   }
   function focusFirst() {

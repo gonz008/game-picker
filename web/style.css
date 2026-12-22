@@ -59,6 +59,8 @@ button { font: inherit; }
 input[type=text], input[type=search], input[type=url], textarea {
   width: 100%; background: var(--bg2); border: 1px solid var(--line); color: var(--ink);
   border-radius: 10px; padding: 11px 13px; font-size: 15px; font-family: inherit; }
+select { width: 100%; margin-top: 4px; background: var(--bg2); border: 1px solid var(--line); color: var(--ink);
+  border-radius: 10px; padding: 10px 12px; font-size: 14px; font-family: inherit; }
 textarea { min-height: 140px; font-family: var(--mono); font-size: 13px; }
 label.radio { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; font-size: 14px; color: var(--mut); }
 

@@ -102,6 +102,13 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // Coming back from Android's permission screen: let the page refresh what it shows.
+        if (web != null) web.evaluateJavascript("window.gpResume && window.gpResume()", null);
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         web.saveState(out);
@@ -171,6 +178,67 @@ public class MainActivity extends Activity {
             } catch (ActivityNotFoundException e) {
                 return false;
             }
+        }
+
+        // ---- "Launch immediately" ----
+
+        @JavascriptInterface
+        public boolean hasFilesAccess() {
+            return GameLauncher.hasFilesAccess();
+        }
+
+        /** Opens Android's "All files access" screen for this app. */
+        @JavascriptInterface
+        public void requestFilesAccess() {
+            Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + getPackageName()));
+            try {
+                startActivity(i);
+            } catch (ActivityNotFoundException e) {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+            }
+        }
+
+        /** JSON: {status: ready|needsAccess|notFound|noEmulator|error, rom, player, message}. */
+        @JavascriptInterface
+        public String describeGame(String name, String system) {
+            return GameLauncher.describe(MainActivity.this, name, system).toString();
+        }
+
+        /** JSON: {status: launched|resumed|confirmSwitch|needsAccess|notFound|noEmulator|error, …}. */
+        @JavascriptInterface
+        public String launchGame(String name, String system, boolean force) {
+            return GameLauncher.launch(MainActivity.this, name, system, force).toString();
+        }
+
+        /** JSON for the Settings emulator list, or "" for systems Game Picker doesn't know. */
+        @JavascriptInterface
+        public String playersFor(String system) {
+            try {
+                org.json.JSONObject o = GameLauncher.playersFor(MainActivity.this, system);
+                return o == null ? "" : o.toString();
+            } catch (Exception e) {
+                return "{\"error\":" + org.json.JSONObject.quote(String.valueOf(e.getMessage())) + "}";
+            }
+        }
+
+        @JavascriptInterface
+        public void setPlayer(String platform, String playerId) {
+            GameLauncher.setPlayer(MainActivity.this, platform, playerId);
+        }
+
+        /** JSON: {folders:[…], roms: count}. rescan = look again now. */
+        @JavascriptInterface
+        public String romFolders(boolean rescan) {
+            org.json.JSONObject o = new org.json.JSONObject();
+            try {
+                if (!GameLauncher.hasFilesAccess()) return o.put("folders", new org.json.JSONArray()).put("roms", 0).toString();
+                int n = RomIndex.roms(MainActivity.this, rescan).size();
+                o.put("folders", new org.json.JSONArray(RomIndex.roots(MainActivity.this)));
+                o.put("roms", n);
+            } catch (Exception ignored) {
+            }
+            return o.toString();
         }
 
         /** Saves text to Downloads. Returns where it went, or null. */

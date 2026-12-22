@@ -27,6 +27,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Launch logic checks
+        run: |
+          mkdir -p build/logic
+          javac -d build/logic \
+            app/src/main/java/io/github/gonz008/gamepicker/LaunchLogic.java \
+            app/src/test/java/io/github/gonz008/gamepicker/LaunchLogicTest.java
+          java -cp build/logic io.github.gonz008.gamepicker.LaunchLogicTest
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
